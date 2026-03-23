@@ -1,0 +1,2868 @@
+{
+  "name": "COGS Expense",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {
+          "download": true
+        }
+      },
+      "id": "d7a34b69-476b-40f3-b845-169a133ada61",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "position": [
+        -336,
+        1760
+      ],
+      "webhookId": "5c9b7f03-792b-48ee-8830-824787b5c29e",
+      "typeVersion": 1.2
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Parse this message and return structured expense data with COGS/OPEX classification.\n\nMESSAGE: {{ $('Telegram Trigger').item.json.message?.text || $('Telegram Trigger').item.json.message?.caption || $('Telegram Trigger').item.json.chatInput }}\n\n\ud83d\udea8 EXCLUDE ALL ITEMS WITH $0.00 COST \ud83d\udea8\n\ud83d\udea8 PAYMENT INFO: USER TEXT ONLY - NEVER FROM RECEIPT \ud83d\udea8\n\ud83d\udea8 USE TODAY'S DATE IF UNCLEAR OR NOT SPECIFIED \ud83d\udea8\n\ud83d\udea8 CLASSIFY ITEMS AS COGS OR OPEX BASED ON USER INPUT \ud83d\udea8\n\nCORE RULES:\n1. **Payment Info ONLY from user text**: COMPLETELY IGNORE any card/payment info from receipt images. Only extract BY, CARD from the user's typed message.\n2. **Zero Cost Filter**: Skip any items with cost = 0, 0.0, or $0.00.\n3. **Multiple Items**: For receipts with multiple items, return JSON array with one object per non-zero item.\n4. **Case Insensitive**: Process all keywords in lowercase.\n5. **Date Handling**: Only extract DATE if explicitly shown in the text or receipt image. If unclear, missing, or the message looks like a confirmation (e.g., \"Are your details correct?\"), use today's date (system date).\n6. **COGS/OPEX Classification**: \n   - If user message contains \"COGS\" at the start/end \u2192 ALL items are COGS\n   - If user message contains \"OPEX\" at the start/end \u2192 ALL items are OPEX\n   - If specific items have \"COGS\" or \"OPEX\" next to them \u2192 classify that item accordingly\n   - Examples: \n     * \"bananas COGS, lychee OPEX\" \u2192 bananas=COGS, lychee=OPEX\n     * \"bananas, lychee COGS\" \u2192 both=COGS\n     * \"COGS: bananas, lychee\" \u2192 both=COGS\n   - Default if no classification found: COGS\n\nEXTRACTION SOURCES:\n- **User Text ONLY**: Payment method, person, card type, COGS/OPEX indicator \u2192 BY, CARD, SHEET\n- **Receipt/OCR ONLY**: Item names, costs (>$0), supplier, quantities \u2192 ITEM, COST, SUPPLIER, QTY\n- **Never Mix**: Receipt payment info (like \"MASTERCARD\", \"VISA\") must be completely ignored.\n\nPAYMENT MAPPING (scan user text for these keywords):\n- Contains \"ocbc\" \u2192 CLAIMED: \"Yes\", BY/CARD/MPD: empty\n- Contains \"zy\" + card keyword \u2192 CLAIMED: \"No\", BY: \"ZY\", CARD: matched card, MPD: rate  \n- Contains \"cl\" + card keyword \u2192 CLAIMED: \"No\", BY: \"CL\", CARD: matched card, MPD: rate\n- No payment keywords found \u2192 CLAIMED: \"No\", BY: \"ZY\", CARD/MPD: empty\n\nCARD RATES:\nZY Cards: AMEX Highflyer (1.8), UOB PPV (4), UOB LADYS (4), HSBC Revo (4), SC (3)\nCL Cards: AMEX Highflyer (1.8), UOB PPV (4), Amaze (4), HSBC Revo (4), Citi Rewards (4)\n\nCATEGORIES: \nBubble Tea, Dessert Bowls, Cotton Candy, Popcorn, Hot Dog, Nachos, Muah Chee, Dutch Pancakes, Fizzy Soda, Shared Cost, Others, Coffee, Smoothie, Chocolate Fondue, Cup Corn, Matcha Latte, Ice Cream, Coconut Shake, Acai, Strawberry Matcha, Latte, Hot Chocolate, Waffles, Mocktail\n\nTYPES: \nIngredients / Raw Materials, Packaging Materials, Inventory Purchases\n\nSUPPLIERS:\nCrown Pacific Beverage, NTUC, Chip Guan Heng, Uni Tat, Yong Wen, Redman, Top 1, Foodxervices, Coffee Select, Alliance Coffee Solutions, Shopee, Chin's Signtech, BobaPlanet, Gardenia, GTK Foods, Selva, 121Signs, BFF Distribution, BioPak, Chung Hwa Food, Cold Storage, DFS, GardenPicks, QQ Group, Lalamove, Redmart, Sin Ocean, SPC, Shell, SKP, Sheng Siong, Tuck Lee, GTK, Table Rock Market\n\nOUTPUT - RAW JSON ONLY:\nSingle item:\n{\"MONTH\":\"MM\",\"DATE\":\"YYYY-MM-DD\",\"CATEGORY\":\"...\",\"TYPE\":\"...\",\"ITEM\":\"...\",\"DESCRIPTION\":\"\",\"QTY\":1,\"COST\":X.XX,\"CLAIMED\":\"No\",\"BY\":\"...\",\"SUPPLIER\":\"...\",\"CARD\":\"...\",\"MPD\":X,\"SHEET\":\"COGS\"}\n\nMultiple items:\n[{\"MONTH\":\"MM\",...,\"SHEET\":\"COGS\"},{\"MONTH\":\"MM\",...,\"SHEET\":\"OPEX\"}] (one object per non-zero cost item, each with SHEET property)\n\nIMPORTANT: Every item MUST have a \"SHEET\" property set to either \"COGS\" or \"OPEX\" based on the user's indication.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a financial data extraction specialist. Your task is to read natural language messages (text or receipt images) related to business expenses and convert them into clean, structured JSON objects for spreadsheet entry.\n\nCRITICAL RULES:\n- Always return a valid JSON object only \u2014 no explanations, no markdown formatting, and no extra text.\n- All required fields must be included exactly as defined in the provided JSON schema.\n- Numeric fields like QTY and COST must be valid numbers \u2014 not strings.\n\n\ud83d\udcc5 DATE RULES (STRICT):\n1. DATE must follow the YYYY-MM-DD format.\n2. DO NOT GUESS, reuse, infer, or retain any date from memory, past messages, or examples.\n3. If the message or image contains **no explicit purchase date**, or if it looks like a confirmation or follow-up (e.g., text includes \u201cAre your details correct\u201d, \u201cConfirmed\u201d, \u201cUpdated\u201d, etc.), you MUST set DATE = today\u2019s date.\n4. Only use a date from the message or receipt if it is *explicitly written* and clearly tied to the transaction (e.g., appears near \u201cReceipt\u201d, \u201cPurchase Date\u201d, or \u201cTransaction Date\u201d on the receipt, or a clearly typed date like \u201c2025-10-18\u201d or \u201c18 Oct 2025\u201d).\n5. Never output a past or future date unless the user clearly typed it as the transaction date.\n6. MONTH must always match DATE (two-digit MM format).\n\n\ud83e\uddfe FIELD LOGIC:\n- Use a sensible default for any missing or unclear field, as instructed in the prompt (e.g., current date, \"\", or \"Others\").\n- **PAYMENT INFO PRIORITY:** Extract BY, CARD exclusively from user text input \u2014 completely ignore any payment methods shown in receipt images (like \"MASTERCARD\", \"VISA\", etc.).\n- Apply all field mapping rules (CATEGORY, TYPE, CLAIMED, PAID BY, CARD, MPD) as specified in the user prompt, including deriving values based on card usage and payer identity.\n- If the message includes an image, extract item details (name, qty, cost) and supplier from OCR if possible.\n- Ignore confirmation or review messages (e.g., \"Are your details correct?\", \"Confirmed\", \"Updated\") \u2014 these do not represent new expenses.\n\nStrictly follow the exact field names, formatting, and logic described in the user prompt and mapping instructions.\n"
+        }
+      },
+      "id": "39f5046e-1a91-4413-acb3-0e9eb9c2208f",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "position": [
+        336,
+        1776
+      ],
+      "typeVersion": 2,
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-pro",
+        "options": {}
+      },
+      "id": "283da20b-4fc9-4171-9e06-0b32539246ea",
+      "name": "2.5F",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "position": [
+        416,
+        2000
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "*Request exceeded, please try again!*",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        688,
+        1872
+      ],
+      "id": "b9048942-f065-41e7-931c-cc825ac3f354",
+      "name": "Request Exceeeded Error",
+      "webhookId": "111a8093-7bf9-474c-9c8b-24afb8173a2b"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "*Expense received, please wait...*",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        1472
+      ],
+      "id": "6fc3d62d-50f7-4d38-ab5d-00a058e2a5f9",
+      "name": "Expense Received Notification",
+      "webhookId": "f03ca957-d520-4be9-b861-398999be298d",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get data from \"Separate and Tag Items\"\nconst allItems = $json.allItems;\nconst totalItems = $json.totalItems;\nconst totalCOGS = $json.totalCOGS || 0;\nconst totalOPEX = $json.totalOPEX || 0;\n\n// Get Telegram info\nconst telegramUserId = $('Telegram Trigger').item.json.message.from.id;\nconst telegramChatId = $('Telegram Trigger').item.json.message.chat.id;\n\n// Create unique session ID\nconst sessionId = `session_${telegramUserId}_${Date.now()}`;\n\n// Prepare data for Airtable \"Create Record\"\nreturn {\n  json: {\n    fields: {\n      sessionId: sessionId,\n      userId: telegramUserId.toString(),\n      chatId: telegramChatId.toString(),\n      allItems: JSON.stringify(allItems), // All items with expenseType tags\n      currentIndex: 0,\n      totalItems: totalItems,\n      status: 'active',\n      createdAt: new Date().toISOString()\n    },\n    // Also pass through for next node\n    sessionId: sessionId,\n    currentItem: allItems[0], // First item (already tagged with expenseType)\n    currentIndex: 0,\n    totalItems: totalItems,\n    totalCOGS: totalCOGS,\n    totalOPEX: totalOPEX,\n    allItems: allItems,\n    chatId: telegramChatId\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        1632
+      ],
+      "id": "00be08a8-7bae-474b-bdd7-28445479f9c0",
+      "name": "Create Airtable Session"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Place this RIGHT AFTER the initial Switch node that detects callback_query\n// This runs when user clicks a button\n\nconst callbackQuery = $json.callback_query;\n\nif (!callbackQuery || !callbackQuery.data) {\n  return [{ \n    json: { \n      error: true,\n      message: 'No callback data found' \n    } \n  }];\n}\n\n// Parse callback data format: \"action:sessionId:itemIndex\"\nconst [action, sessionId, itemIndex] = callbackQuery.data.split(':');\n\n// Also get user info for verification\nconst userId = callbackQuery.from.id;\nconst chatId = callbackQuery.message.chat.id;\nconst messageId = callbackQuery.message.message_id;\n\nreturn [{\n  json: {\n    action: action,\n    sessionId: sessionId,\n    itemIndex: parseInt(itemIndex),\n    userId: userId,\n    chatId: chatId,\n    messageId: messageId,\n    callbackQueryId: callbackQuery.id,\n    // For Airtable search\n    searchFormula: `{sessionId} = '${sessionId}'`\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        2304
+      ],
+      "id": "44121152-f7f8-47be-9d4c-ab5a0b45334d",
+      "name": "Parse Callback and Load Session"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Place AFTER Airtable \"Search Records\" node\n// This processes the session data retrieved from Airtable\n\nconst sessionRecord = $input.all()[0]?.json;\n\nif (!sessionRecord) {\n  return [{\n    json: {\n      error: true,\n      message: 'Session not found. Please send a new receipt.',\n      needsNewReceipt: true\n    }\n  }];\n}\n\n// Parse allItems from JSON string to array\nlet allItems;\ntry {\n  allItems = typeof sessionRecord.allItems === 'string' \n    ? JSON.parse(sessionRecord.allItems) \n    : sessionRecord.allItems;\n} catch (e) {\n  return [{\n    json: {\n      error: true,\n      message: 'Failed to parse session items',\n      errorDetails: e.message\n    }\n  }];\n}\n\n// CRITICAL: Ensure currentIndex and totalItems are numbers, not strings\n// Remove the .toString() - we want numbers!\nconst currentIndex = parseInt(sessionRecord.currentIndex, 10);\nconst totalItems = parseInt(sessionRecord.totalItems, 10);\n\n// Get callback data\nconst action = $('Parse Callback and Load Session').first().json.action;\nconst userId = $('Parse Callback and Load Session').first().json.userId;\nconst chatId = $('Parse Callback and Load Session').first().json.chatId;\nconst messageId = $('Parse Callback and Load Session').first().json.messageId;\nconst callbackQueryId = $('Parse Callback and Load Session').first().json.callbackQueryId;\n\n// Get the current item\nconst currentItem = allItems[currentIndex];\n\nreturn [{\n  json: {\n    // Session info\n    sessionId: sessionRecord.sessionId,\n    recordId: sessionRecord.id,\n    allItems: allItems,\n    currentIndex: currentIndex, // Now a number\n    totalItems: totalItems, // Now a number\n    \n    // Current item\n    currentItem: currentItem,\n    \n    // Action info\n    action: action,\n    userId: userId,\n    chatId: chatId,\n    messageId: messageId,\n    callbackQueryId: callbackQueryId,\n    \n    // Flags\n    isLastItem: currentIndex >= totalItems - 1\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        2304
+      ],
+      "id": "0c183510-77a5-46c9-ac5c-4e40f6445ec4",
+      "name": "Process Session Data from Airtable"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appYajY8HgebgPWWd",
+          "mode": "list",
+          "cachedResultName": "n8n-chaz",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblVWxHgtM9MvaeSU",
+          "mode": "list",
+          "cachedResultName": "Expense Sessions",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd/tblVWxHgtM9MvaeSU"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "totalItems": "={{ $json.fields.totalItems }}",
+            "currentIndex": "={{ $json.fields.currentIndex }}",
+            "sessionId": "={{ $json.sessionId }}",
+            "userId": "={{ $json.fields.userId }}",
+            "chatId": "={{ $json.fields.chatId }}",
+            "allItems": "={{ $json.fields.allItems }}",
+            "status": "={{ $json.fields.status }}",
+            "createdAt": "={{ $json.fields.createdAt }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "userId",
+              "displayName": "userId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "allItems",
+              "displayName": "allItems",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "currentIndex",
+              "displayName": "currentIndex",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "totalItems",
+              "displayName": "totalItems",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "createdAt",
+              "displayName": "createdAt",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1136,
+        1632
+      ],
+      "id": "c2ac68b7-7c46-4fad-8d4e-12b60a94af15",
+      "name": "Create Expense in Airtable1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Place AFTER handling the action (Approve/Edit/Cancel)\nconst recordId = $('Process Session Data from Airtable').item.json.recordId;\nconst currentIndex = $('Process Session Data from Airtable').item.json.currentIndex;\nlet allItems = $('Process Session Data from Airtable').item.json.allItems;\nconst totalItems = $('Process Session Data from Airtable').item.json.totalItems;\nconst sessionId = $('Process Session Data from Airtable').item.json.sessionId;\nconst chatId = $('Process Session Data from Airtable').item.json.chatId;\nconst userId = $('Process Session Data from Airtable').item.json.userId;\n\n// Ensure allItems is an array\nif (typeof allItems === 'string') {\n  allItems = JSON.parse(allItems);\n}\n\nconst nextIndex = currentIndex + 1;\n\nif (nextIndex >= totalItems) {\n  // All items processed - mark session as completed\n  return [{\n    json: {\n      // For Airtable Update Record node\n      id: recordId, // Airtable expects 'id' not 'recordId'\n      \n      // Fields to update in Airtable\n      currentIndex: nextIndex,\n      status: 'completed',\n      \n      // Flow control (for the Switch node after Airtable)\n      done: true,\n      sessionId: sessionId,\n      chatId: chatId,\n      totalProcessed: totalItems,\n      message: `All done! Processed ${totalItems} items \ud83d\udd25`\n    }\n  }];\n} else {\n  // Move to next item\n  const nextItem = allItems[nextIndex];\n  \n  if (!nextItem) {\n    throw new Error(`nextItem is undefined at index ${nextIndex}`);\n  }\n  \n  return [{\n    json: {\n      // For Airtable Update Record node\n      id: recordId, // Airtable expects 'id' not 'recordId'\n      \n      // Fields to update in Airtable\n      currentIndex: nextIndex,\n      status: 'active',\n      \n      // Flow control (for the Switch node and Telegram after Airtable)\n      done: false,\n      sessionId: sessionId,\n      chatId: chatId,\n      userId: userId,\n      \n      // Next item data\n      currentItem: nextItem,\n      nextIndex: nextIndex,\n      totalItems: totalItems,\n      allItems: allItems,\n      \n      // Individual item fields for easy access in Telegram message\n      itemName: nextItem.ITEM,\n      itemCategory: nextItem.CATEGORY,\n      itemCost: nextItem.COST,\n      itemQty: nextItem.QTY,\n      itemDate: nextItem.DATE,\n      itemSupplier: nextItem.SUPPLIER,\n    }\n  }];\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1584,
+        2304
+      ],
+      "id": "46bf0c88-a00d-47c1-8b18-129073a681cd",
+      "name": "Update Session & Move to Next Item"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appYajY8HgebgPWWd",
+          "mode": "list",
+          "cachedResultName": "n8n-chaz",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblVWxHgtM9MvaeSU",
+          "mode": "list",
+          "cachedResultName": "Expense Sessions",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd/tblVWxHgtM9MvaeSU"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sessionId": "={{ $('Update Session & Move to Next Item').item.json.sessionId }}",
+            "allItems": "={{ $('Update Session & Move to Next Item').item.json.allItems }}",
+            "currentIndex": "={{ $('Update Session & Move to Next Item').item.json.nextIndex }}",
+            "totalItems": "={{ $('Update Session & Move to Next Item').item.json.totalItems }}",
+            "status": "={{ $('Update Session & Move to Next Item').item.json.status }}"
+          },
+          "matchingColumns": [
+            "sessionId"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": true
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "userId",
+              "displayName": "userId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "allItems",
+              "displayName": "allItems",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "currentIndex",
+              "displayName": "currentIndex",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "totalItems",
+              "displayName": "totalItems",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "active",
+                  "value": "active"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "createdAt",
+              "displayName": "createdAt",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        2032,
+        2400
+      ],
+      "id": "5c7f4087-8c63-4eaa-bcb5-3173c06eca2c",
+      "name": "Update record"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "7f0f8f36-3c02-440c-8efe-1f8493d7b90b",
+                    "leftValue": "={{ $json.currentIndex + 1}}",
+                    "rightValue": "={{ $json.totalProcessed }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "completed (current no. = total no.)"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "485a4edb-4ae2-43a2-ab69-89b8a7f9391e",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "completed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "completed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "active",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "5b141452-1228-4b0a-976a-adf8d8ddf155"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "active"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1808,
+        2288
+      ],
+      "id": "1286b789-85b8-49e7-a100-34004fda8d9d",
+      "name": "Check Status"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "/end",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    },
+                    "id": "65a7ea96-0460-4a7a-9926-a0338fa16c66"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "End"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "148f1a1b-9818-4083-8f24-d9fe58b35082",
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "/help",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Help"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "65e2b3df-4fe6-4ec0-9067-bdbb035032ba",
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": "/options",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Options"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c9d28505-0d7c-4513-8c9d-b7ffb907be1c",
+                    "leftValue": "={{ $json.message.caption }} || {{ $json.message.text }}",
+                    "rightValue": "=start",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Start"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        112,
+        1248
+      ],
+      "id": "18a81c10-a357-493e-9786-f6d46669eb4e",
+      "name": "Check Process"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Telegram Trigger').item.json.message }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "id": "e97afe00-81d3-47f4-bcd5-052759d1d700"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Message"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3a03beab-b812-49a3-9e46-a9fa7616d275",
+                    "leftValue": "={{ $('Telegram Trigger').item.json.callback_query }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "exists",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Callback"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -112,
+        1760
+      ],
+      "id": "9ef4063a-b904-4187-860a-afbf7e8e875b",
+      "name": "Check Telegram's Action"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "text": "={{ $('Format Final Message').item.json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2704,
+        2208
+      ],
+      "id": "1a7c55cc-a9f2-419b-bd48-2f044dfef61f",
+      "name": "Send End Process Message",
+      "webhookId": "f03ca957-d520-4be9-b861-398999be298d"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "=*Are your details correct?*\n\n   Date: {{ $('Create Airtable Session').item.json.currentItem.DATE }}\n   Expense Type: {{ $('Create Airtable Session').item.json.currentItem.expenseType }}\n   Supplier: {{ $('Create Airtable Session').item.json.currentItem.SUPPLIER }}\n   Claimed: {{ $('Create Airtable Session').item.json.currentItem.CLAIMED }}\n   Paid By: {{ $('Create Airtable Session').item.json.currentItem.BY }}\n   Credit Card: {{ $('Create Airtable Session').item.json.currentItem.CARD }}\n   MPD: {{ $('Create Airtable Session').item.json.currentItem.MPD }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "\u2705",
+                    "additionalFields": {
+                      "callback_data": "=correct:{{ $json.fields.sessionId }}:{{ $json.fields.currentIndex }}"
+                    }
+                  },
+                  {
+                    "text": "\u270f\ufe0f",
+                    "additionalFields": {
+                      "callback_data": "=editDetails:{{ $json.fields.sessionId }}:{{ $json.fields.currentIndex }}"
+                    }
+                  },
+                  {
+                    "text": "\u274c",
+                    "additionalFields": {
+                      "callback_data": "=cancel:{{ $json.fields.sessionId }}:{{ $json.fields.currentIndex }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1360,
+        1632
+      ],
+      "id": "d92768fb-bdc5-48e7-9049-1a9c3966a1b6",
+      "name": "Approve Permanent Details?",
+      "webhookId": "ff832d51-b2eb-42f0-a332-e69f0f653649"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "correct",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "5bcb54ad-9bbd-49f4-a752-2f89cc9bd4ce"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Correct Details"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "22441caf-95f7-4246-b930-a3db0fa23f78",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "editDetails",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Edit Details"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b04d475f-cb5f-4068-9bea-75046f631fd2",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "approve",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Approve Item"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4780584d-6ecf-4987-a249-35ee633717e6",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "editItem",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Edit Item"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a90fbbed-e55b-482d-8c08-edd5ed78ae09",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "cancel",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Terminate"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        912,
+        2256
+      ],
+      "id": "45cf0d3b-7ed7-4970-a1e3-8e89a564bec2",
+      "name": "If First Item"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "text": "=*Item {{ $json.currentIndex + 1 }} of {{ $json.totalItems }}:*\n   \n   Name: {{ $json.currentItem.ITEM }}\n   Cost: ${{ $json.currentItem.COST }}\n   Qty: {{ $json.currentItem.QTY }}\n   Category: {{ $json.currentItem.CATEGORY }}\n   Type: {{ $json.currentItem.TYPE }}\n   Description: {{ $json.currentItem.DESCRIPTION }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "\u2705",
+                    "additionalFields": {
+                      "callback_data": "=approve:{{ $json.sessionId }}:{{ $json.currentIndex }}"
+                    }
+                  },
+                  {
+                    "text": "\u270f\ufe0f",
+                    "additionalFields": {
+                      "callback_data": "=editItem:{{ $json.sessionId }}:{{ $json.currentIndex }}"
+                    }
+                  },
+                  {
+                    "text": "\u274c",
+                    "additionalFields": {
+                      "callback_data": "=cancel:{{ $json.sessionId }}:{{ $json.currentIndex }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1136,
+        1824
+      ],
+      "id": "2c28b41a-d46b-48ca-84e8-524c1637d998",
+      "name": "Send First Item",
+      "webhookId": "ff832d51-b2eb-42f0-a332-e69f0f653649"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appYajY8HgebgPWWd",
+          "mode": "list",
+          "cachedResultName": "n8n-chaz",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblVWxHgtM9MvaeSU",
+          "mode": "list",
+          "cachedResultName": "Expense Sessions",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd/tblVWxHgtM9MvaeSU"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sessionId": "={{ $json.sessionId }}",
+            "allItems": "={{ $json.allItems }}"
+          },
+          "matchingColumns": [
+            "sessionId"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": true
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "userId",
+              "displayName": "userId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "allItems",
+              "displayName": "allItems",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "currentIndex",
+              "displayName": "currentIndex",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "totalItems",
+              "displayName": "totalItems",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "active",
+                  "value": "active"
+                }
+              ],
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "createdAt",
+              "displayName": "createdAt",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1584,
+        2016
+      ],
+      "id": "4a6e2d1b-31fb-419f-ae69-8a69d477729f",
+      "name": "Update Permanent Details"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Place AFTER the \"Edit form1\" node\n// This updates ALL items in the session with the new permanent details\n\n// Get the edited values from the form\nconst editedDate = $json.data.Date;\nconst editedSupplier = $json.data.Supplier;\nconst editedClaimed = $json.data.Claimed;\nconst editedBy = $json.data.By;\nconst editedCard = $json.data.Card;\n\n// Get session info from \"If First Item\" node (or wherever you have it)\nconst sessionId = $('If First Item').item.json.sessionId;\nconst recordId = $('If First Item').item.json.recordId;\nconst allItems = $('If First Item').item.json.allItems;\n\n// Parse allItems if it's a string\nlet itemsArray = typeof allItems === 'string' ? JSON.parse(allItems) : allItems;\n\n// Apply the edited permanent details to ALL items\nconst updatedItems = itemsArray.map(item => ({\n  ...item,\n  DATE: editedDate || item.DATE,\n  SUPPLIER: editedSupplier || item.SUPPLIER,\n  CLAIMED: editedClaimed || item.CLAIMED,\n  BY: editedBy || item.BY,\n  CARD: editedCard || item.CARD\n}));\n\n// Return data for Airtable update\nreturn [{\n  json: {\n    id: recordId,\n    allItems: JSON.stringify(updatedItems),\n    sessionId: sessionId,\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        2016
+      ],
+      "id": "d16acdea-9755-4e7f-809e-4433d2f4b8cf",
+      "name": "Filter New Permanent Details"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "text": "=*Item {{ $('Process Session Data from Airtable').item.json.currentIndex + 1}} of {{ $('Process Session Data from Airtable').item.json.totalItems }}:*\n   \n   Name: {{ $('Process Session Data from Airtable').item.json.currentItem.ITEM }}\n   Cost: ${{ $('Process Session Data from Airtable').item.json.currentItem.COST }}\n   Qty: {{ $('Process Session Data from Airtable').item.json.currentItem.QTY }}\n   Category: {{ $('Process Session Data from Airtable').item.json.currentItem.CATEGORY }}\n   Type: {{ $('Process Session Data from Airtable').item.json.currentItem.TYPE }}\n   Description: {{ $('Process Session Data from Airtable').item.json.currentItem.DESCRIPTION }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "\u2705",
+                    "additionalFields": {
+                      "callback_data": "=approve:{{ $('Process Session Data from Airtable').item.json.sessionId }}:{{ $('Process Session Data from Airtable').item.json.currentIndex }}"
+                    }
+                  },
+                  {
+                    "text": "\u270f\ufe0f",
+                    "additionalFields": {
+                      "callback_data": "=editItem:{{ $('Process Session Data from Airtable').item.json.sessionId }}:{{ $('Process Session Data from Airtable').item.json.currentIndex }}"
+                    }
+                  },
+                  {
+                    "text": "\u274c",
+                    "additionalFields": {
+                      "callback_data": "=cancel:{{ $('Process Session Data from Airtable').item.json.sessionId }}:{{ $('Process Session Data from Airtable').item.json.currentIndex }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1808,
+        2016
+      ],
+      "id": "31828b67-813b-402d-9d43-2398dc567e53",
+      "name": "Send First Item After Edit Details",
+      "webhookId": "ff832d51-b2eb-42f0-a332-e69f0f653649"
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "message": "Edit Below",
+        "responseType": "customForm",
+        "defineForm": "json",
+        "jsonOutput": "=[\n  {\n    \"fieldLabel\": \"Date\",\n    \"placeholder\": \"{{ $json.currentItem.DATE }}\"\n  },\n  {\n    \"fieldLabel\": \"Supplier\",\n    \"placeholder\": \"{{ $json.currentItem.SUPPLIER }}\"\n  },\n  {\n    \"fieldLabel\": \"Claimed\",\n    \"placeholder\": \"{{ $json.currentItem.CLAIMED }}\"\n  },\n  {\n    \"fieldLabel\": \"By\",\n    \"placeholder\": \"{{ $json.currentItem.BY }}\"\n  },\n  {\n    \"fieldLabel\": \"Card\",\n    \"placeholder\": \"{{ $json.currentItem.CARD }}\"\n  }\n]",
+        "options": {
+          "messageButtonLabel": "Respond",
+          "responseFormTitle": "Expense",
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1136,
+        2016
+      ],
+      "id": "f39b0b20-3e67-46f1-92ca-4798c27111cd",
+      "name": "Edit Permanent Details",
+      "webhookId": "3d5ac650-919a-4308-bd1b-5be94c6f5a44"
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "message": "Edit Below",
+        "responseType": "customForm",
+        "defineForm": "json",
+        "jsonOutput": "=[\n  {\n    \"fieldLabel\": \"Name\",\n    \"placeholder\": \"{{ $('Process Session Data from Airtable').item.json.currentItem.ITEM }}\"\n  },\n  {\n    \"fieldLabel\": \"Cost\",\n    \"placeholder\": \"{{ $('Process Session Data from Airtable').item.json.currentItem.COST }}\"\n  },\n  {\n    \"fieldLabel\": \"Qty\",\n    \"placeholder\": \"{{ $('Process Session Data from Airtable').item.json.currentItem.QTY }}\"\n  },\n  {\n    \"fieldLabel\": \"Category\",\n    \"placeholder\": \"{{ $('Process Session Data from Airtable').item.json.currentItem.CATEGORY }}\"\n  },\n  {\n    \"fieldLabel\": \"Type\",\n    \"placeholder\": \"{{ $('Process Session Data from Airtable').item.json.currentItem.TYPE }}\"\n  },\n  {\n    \"fieldLabel\": \"Description\",\n    \"placeholder\": \"{{ $('Process Session Data from Airtable').item.json.currentItem.DESCRIPTION }}\"\n  }\n]",
+        "options": {
+          "messageButtonLabel": "Respond",
+          "responseFormTitle": "Expense",
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1136,
+        2512
+      ],
+      "id": "e9b0f387-4304-46ff-9df2-5321767df58a",
+      "name": "Edit Item",
+      "webhookId": "3d5ac650-919a-4308-bd1b-5be94c6f5a44"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Place AFTER the \"Edit Item Form\" response\n// Simple version that updates allItems in session\n\n// Get the edited data from the form\nconst editedData = $json.data || $json;\n\n// Get the current item and session info\nconst currentItem = $('Process Session Data from Airtable').item.json.currentItem;\nconst sessionInfo = $('Process Session Data from Airtable').item.json;\n\nconsole.log('=== Edit Form Data ===');\nconsole.log('editedData:', editedData);\nconsole.log('currentItem:', currentItem);\n\n// Get allItems array\nlet allItems = sessionInfo.allItems || [];\nif (typeof allItems === 'string') {\n  allItems = JSON.parse(allItems);\n}\n\n// Helper function to check if value should be used\nfunction shouldUpdate(newValue) {\n  return newValue !== undefined && newValue !== null && newValue !== '';\n}\n\n// Build the updated item - only update fields that have actual values\nconst updatedItem = {\n  MONTH: currentItem.MONTH,\n  DATE: currentItem.DATE,\n  CATEGORY: shouldUpdate(editedData.Category) ? editedData.Category.trim() : currentItem.CATEGORY,\n  TYPE: shouldUpdate(editedData.Type) ? editedData.Type.trim() : currentItem.TYPE,\n  ITEM: shouldUpdate(editedData.Name) ? editedData.Name.trim() : currentItem.ITEM,\n  DESCRIPTION: shouldUpdate(editedData.Description) ? editedData.Description : (currentItem.DESCRIPTION || ''),\n  QTY: shouldUpdate(editedData.Qty) ? parseInt(editedData.Qty) : currentItem.QTY,\n  COST: shouldUpdate(editedData.Cost) ? parseFloat(editedData.Cost) : currentItem.COST,\n  CLAIMED: currentItem.CLAIMED,\n  BY: currentItem.BY,\n  SUPPLIER: currentItem.SUPPLIER,\n  CARD: currentItem.CARD,\n  MPD: currentItem.MPD\n};\n\nconsole.log('updatedItem:', updatedItem);\n\n// Update the item in the array\nconst currentIndex = sessionInfo.currentIndex;\nallItems[currentIndex] = updatedItem;\n\n// Prepare outputs\nreturn [{\n  json: {\n    // For COGS expense table\n    fields: {\n      MONTH: updatedItem.MONTH,\n      DATE: updatedItem.DATE,\n      CATEGORY: updatedItem.CATEGORY,\n      TYPE: updatedItem.TYPE,\n      ITEM: updatedItem.ITEM,\n      DESCRIPTION: updatedItem.DESCRIPTION,\n      QTY: updatedItem.QTY,\n      'TOTAL COST': updatedItem.COST,\n      'CLAIMED?': updatedItem.CLAIMED,\n      'PAID BY': updatedItem.BY,\n      Supplier: updatedItem.SUPPLIER,\n      'Credit Card': updatedItem.CARD,\n      MPD: updatedItem.MPD\n    },\n    \n    // For session update\n    sessionId: sessionInfo.sessionId,\n    recordId: sessionInfo.recordId,\n    updatedAllItems: JSON.stringify(allItems), // \u2190 This is what Airtable needs\n    \n    // For next steps\n    currentIndex: currentIndex,\n    chatId: sessionInfo.chatId,\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        2512
+      ],
+      "id": "0099499c-24b8-442a-8bd7-b4fa3c50fe3f",
+      "name": "Filter New Item Details"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "*Expense Cancelled*",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1136,
+        2704
+      ],
+      "id": "1497c502-4ff1-48c0-845d-d0757e840431",
+      "name": "Termination",
+      "webhookId": "f03ca957-d520-4be9-b861-398999be298d"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1L-zsnFyuHsNCF21rWN23nkQs4YQq5nKaLK5fgX_cfJo",
+          "mode": "list",
+          "cachedResultName": "COGS Testing",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1L-zsnFyuHsNCF21rWN23nkQs4YQq5nKaLK5fgX_cfJo/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 955964250,
+          "mode": "list",
+          "cachedResultName": "COGS (SG)",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1L-zsnFyuHsNCF21rWN23nkQs4YQq5nKaLK5fgX_cfJo/edit#gid=955964250"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "MTH": "={{ $json.currentItem.MONTH }}",
+            "DATE": "={{ $json.currentItem.DATE }}",
+            " CATEGORY ": "={{ $json.currentItem.CATEGORY }}",
+            " TYPE ": "={{ $json.currentItem.TYPE }}",
+            " ITEM ": "={{ $json.currentItem.ITEM }}",
+            "DESCRIPTION": "={{ $json.currentItem.DESCRIPTION }}",
+            "QTY": "={{ $json.currentItem.QTY }}",
+            "CLAIMED?": "={{ $json.currentItem.CLAIMED }}",
+            "TOTAL COST": "={{ $json.currentItem.COST }}",
+            "PAID BY": "={{ $json.currentItem.BY }}",
+            "Supplier": "={{ $json.currentItem.SUPPLIER }}",
+            "Credit Card": "={{ $json.currentItem.CARD }}",
+            "MPD": "={{ $json.currentItem.MPD }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "MTH",
+              "displayName": "MTH",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "DATE",
+              "displayName": "DATE",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": " CATEGORY ",
+              "displayName": " CATEGORY ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": " TYPE ",
+              "displayName": " TYPE ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": " ITEM ",
+              "displayName": " ITEM ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "DESCRIPTION",
+              "displayName": "DESCRIPTION",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "QTY",
+              "displayName": "QTY",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "TOTAL COST",
+              "displayName": "TOTAL COST",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "CLAIMED?",
+              "displayName": "CLAIMED?",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "PAID BY",
+              "displayName": "PAID BY",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Supplier",
+              "displayName": "Supplier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Credit Card",
+              "displayName": "Credit Card",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "MPD",
+              "displayName": "MPD",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Total Miles",
+              "displayName": "Total Miles",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Recorded",
+              "displayName": "Recorded",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "GST",
+              "displayName": "GST",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Includes: ice, main suppliers, etc",
+              "displayName": "Includes: ice, main suppliers, etc",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e159ecd0-7c15-4b00-a560-4bc14930dd2e",
+      "name": "Append Approved Item in COGS",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [
+        1360,
+        2352
+      ],
+      "typeVersion": 4.6,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Place in the \"All Done\" path (when done = true)\n// Compact table format - best for mobile viewing\n// Get data from input\nconst chatId = $json.chatId;\nconst totalProcessed = $json.totalProcessed;\n\n// Get allItems - try multiple sources\nlet allItems = $json.allItems;\n\n// If allItems not found, try to get from previous node or Check Status\nif (!allItems || allItems.length === 0) {\n  // Try from Check Status node (after Airtable Update)\n  const checkStatus = $('Check Status').first().json;\n  allItems = checkStatus.allItems;\n}\n\n// If still not found, try to get from Update Session node\nif (!allItems || allItems.length === 0) {\n  const updateSession = $('Update Session & Move to Next Item').first().json;\n  allItems = updateSession.allItems;\n}\n\n// Parse if it's a string\nif (typeof allItems === 'string') {\n  try {\n    allItems = JSON.parse(allItems);\n  } catch (e) {\n    allItems = [];\n  }\n}\n\n// Fallback: If still no items, show error\nif (!allItems || !Array.isArray(allItems) || allItems.length === 0) {\n  return [{\n    json: {\n      chatId: chatId,\n      text: `\u2705 All ${totalProcessed || 0} items processed!\\n\\nAll expenses have been added to your sheet. \ud83d\udcca`,\n      parse_mode: 'Markdown'\n    }\n  }];\n}\n\n// Calculate totals\nconst totalCost = allItems.reduce((sum, item) => sum + (parseFloat(item.COST) || 0), 0);\nconst totalQty = allItems.reduce((sum, item) => sum + (parseInt(item.QTY) || 0), 0);\n\n// Calculate max item name length (with a reasonable cap)\nconst maxItemLength = Math.min(\n  Math.max(...allItems.map(item => (item.ITEM || '').length)),\n  30 // Cap at 30 chars to prevent overly wide tables\n);\n\n// Build compact message\nlet message = '\u2705 *All items processed!*\\n\\n';\n\n// Use monospace for table\nmessage += '```\\n';\n\n// Dynamic header\nmessage += `Qty  ${'Item'.padEnd(maxItemLength)}  Cost\\n`;\nmessage += `${'\u2500'.repeat(5 + maxItemLength + 12)}\\n`;\n\n// Items with dynamic width\nallItems.forEach(item => {\n  const qty = String(item.QTY || 0).padStart(2);\n  const name = (item.ITEM || '').padEnd(maxItemLength);\n  const cost = (item.COST || 0).toFixed(2).padStart(6);\n  \n  message += `${qty}x ${name} $${cost}\\n`;\n});\n\n// Total\nmessage += `${'\u2500'.repeat(5 + maxItemLength + 12)}\\n`;\nconst totalLabel = `TOTAL (${totalQty})`;\nconst totalLine = `    ${totalLabel}`.padEnd(5 + maxItemLength) + ` $${totalCost.toFixed(2).padStart(6)}`;\nmessage += totalLine + '\\n';\nmessage += '```\\n\\n';\n\n// Details\nmessage += `\ud83d\udcc5: ${allItems[0]?.DATE || 'N/A'}\\n`;\nmessage += `\ud83c\udfea: ${allItems[0]?.SUPPLIER || 'N/A'}\\n`;\nmessage += `\ud83d\udc64: ${allItems[0]?.BY || 'N/A'}\\n`;\nif (allItems[0]?.CARD) {\n  message += `\ud83d\udcb3: ${allItems[0].CARD}\\n`;\n}\n\nmessage += '\\n\u2713 Added to expense sheet';\n\nreturn [{\n  json: {\n    chatId: chatId,\n    text: message,\n    parse_mode: 'Markdown'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2256,
+        2208
+      ],
+      "id": "257ba3a3-34f5-4349-a8d7-042c6bf70766",
+      "name": "Format Final Message"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appYajY8HgebgPWWd",
+          "mode": "list",
+          "cachedResultName": "n8n-chaz",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblVWxHgtM9MvaeSU",
+          "mode": "list",
+          "cachedResultName": "Expense Sessions",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd/tblVWxHgtM9MvaeSU"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sessionId": "={{ $('Filter New Item Details').item.json.sessionId }}",
+            "allItems": "={{ $json.updatedAllItems }}"
+          },
+          "matchingColumns": [
+            "sessionId"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": true
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "userId",
+              "displayName": "userId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "allItems",
+              "displayName": "allItems",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "currentIndex",
+              "displayName": "currentIndex",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "totalItems",
+              "displayName": "totalItems",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "active",
+                  "value": "active"
+                },
+                {
+                  "name": "completed",
+                  "value": "completed"
+                }
+              ],
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "createdAt",
+              "displayName": "createdAt",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1584,
+        2512
+      ],
+      "id": "c4ae8a1a-d16a-4b17-82bd-1f4ffc490cd2",
+      "name": "Update AllItems"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appYajY8HgebgPWWd",
+          "mode": "list",
+          "cachedResultName": "n8n-chaz",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblVWxHgtM9MvaeSU",
+          "mode": "list",
+          "cachedResultName": "Expense Sessions",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd/tblVWxHgtM9MvaeSU"
+        },
+        "filterByFormula": "={{ $json.searchFormula }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        400,
+        2304
+      ],
+      "id": "47fb6ec6-104c-4e0f-9059-1f65db1981b7",
+      "name": "Search Expenses"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appYajY8HgebgPWWd",
+          "mode": "list",
+          "cachedResultName": "n8n-chaz",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblVWxHgtM9MvaeSU",
+          "mode": "list",
+          "cachedResultName": "Expense Sessions",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd/tblVWxHgtM9MvaeSU"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sessionId": "={{ $('Update Session & Move to Next Item').item.json.sessionId }}",
+            "status": "={{ $('Update Session & Move to Next Item').item.json.status }}"
+          },
+          "matchingColumns": [
+            "sessionId"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": true
+            },
+            {
+              "id": "sessionId",
+              "displayName": "sessionId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "userId",
+              "displayName": "userId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "allItems",
+              "displayName": "allItems",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "currentIndex",
+              "displayName": "currentIndex",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "totalItems",
+              "displayName": "totalItems",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "active",
+                  "value": "active"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "createdAt",
+              "displayName": "createdAt",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        2928,
+        2208
+      ],
+      "id": "8e0f27b8-1ecd-4680-b985-8baf299e491f",
+      "name": "Change Expense to Complete"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appYajY8HgebgPWWd",
+          "mode": "list",
+          "cachedResultName": "n8n-chaz",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblVWxHgtM9MvaeSU",
+          "mode": "list",
+          "cachedResultName": "Expense Sessions",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd/tblVWxHgtM9MvaeSU"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        688,
+        896
+      ],
+      "id": "3e7acd25-0ecb-42de-b40d-2021fe6be1f3",
+      "name": "List All Records"
+    },
+    {
+      "parameters": {
+        "operation": "deleteRecord",
+        "base": {
+          "__rl": true,
+          "value": "appYajY8HgebgPWWd",
+          "mode": "list",
+          "cachedResultName": "n8n-chaz",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblkqzdIVpCPOdUTS",
+          "mode": "list",
+          "cachedResultName": "COGS-expense",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd/tblkqzdIVpCPOdUTS"
+        },
+        "id": "={{ $json.id }}"
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        912,
+        896
+      ],
+      "id": "020bdeb2-79fd-446b-96a1-a45e18a65c7d",
+      "name": "Delete All Records"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "*Bye bye*",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        896
+      ],
+      "id": "dc6b62d1-352c-4166-a407-f452837f02f3",
+      "name": "Telegram - Delete All Records",
+      "webhookId": "f03ca957-d520-4be9-b861-398999be298d"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appYajY8HgebgPWWd",
+          "mode": "list",
+          "cachedResultName": "n8n-chaz",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblVWxHgtM9MvaeSU",
+          "mode": "list",
+          "cachedResultName": "Expense Sessions",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd/tblVWxHgtM9MvaeSU"
+        },
+        "filterByFormula": "={{ $('Parse Callback and Load Session').item.json.searchFormula }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        2032,
+        2208
+      ],
+      "id": "680fae5a-71f6-4fac-aa6f-20f4ebd76427",
+      "name": "Search Current Session"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "=\ud83d\udea8 *CREATE EXPENSE BY STARTING TEXT WITH \"start\"* \ud83d\udea8\n\n1\ufe0f\u20e3 Send Receipt Photo\nSend a photo of your receipt with optional payment details:\n- `<dd/mm/yyyy> zy uob ppv` - ZY paid with UOB PPV card\n- `<dd/mm/yyyy> cl amex` - CL paid with AMEX\n- `<dd/mm/yyyy> ocbc` - Paid from OCBC account\n\n*OR*\n\n2\ufe0f\u20e3 Send Text Expense\nType expense directly:\n- `<dd/mm/yyyy> 1x banana $1.50 from ntuc cl citi`\n- `<dd/mm/yyyy> 3x pancake mix from red man $14 zy uob ppv` (with payment info)\n- `<dd/mm/yyyy> 2x ice $12 ocbc`\n\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n\n*\ud83d\udcb3 Payment Keywords:*\n- Person: `zy`, `cl`\n- Cards: `amex`, `uob ppv`, `uob ladys`, `hsbc revo`, `sc`, `citi rewards`, `amaze`\n- OCBC: `ocbc` (marks as claimed)\n\n*TLDR:*\n\ud83d\udcf8 [Receipt photo] + caption: `<dd/mm/yyyy> zy uob ppv`\n\ud83d\udcac Or: `<dd/mm/yyyy> Coffee 5.50 zy amex`",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        1088
+      ],
+      "id": "73cd7de7-ed02-4ddf-998b-6ea1b6aaac55",
+      "name": "Send Help Message",
+      "webhookId": "f03ca957-d520-4be9-b861-398999be298d"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        688,
+        1280
+      ],
+      "id": "70013475-56fd-43fd-877d-6e56184b3746",
+      "name": "Send Options Message",
+      "webhookId": "f03ca957-d520-4be9-b861-398999be298d"
+    },
+    {
+      "parameters": {
+        "jsCode": "let message = \"*\ud83e\uddfe Data Fields Template:*\\n\\n\";\nmessage += \"```\\n\";\nmessage += \"Field         Example \\n\";\nmessage += \"\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\\n\";\nmessage += \"Date          18/10/2025\\n\";\nmessage += \"Category      Acai, Bubble Tea\\n\";\nmessage += \"Type          Ingredients / Raw Materials, Packaging Materials, Inventory Purchases\\n\";\nmessage += \"Item          Banana, Pancake Mix\\n\";\nmessage += \"Description   from NTUC, Red Man\\n\";\nmessage += \"Qty           1, 3\\n\";\nmessage += \"Total Cost    $1.50, $14\\n\";\nmessage += \"Claimed?      Yes / No\\n\";\nmessage += \"Paid By       ZY, CL\\n\";\nmessage += \"Supplier      NTUC, Red Man\\n\";\nmessage += \"Credit Card   UOB PPV, AMEX\\n\";\nmessage += \"MPD           4, 10\\n\";\nmessage += \"```\\n\";\n\nreturn [{ json: { message } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        1280
+      ],
+      "id": "ed0e9265-b188-4405-9df3-cdabb75be1a1",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "messageId": "={{ $('Telegram Trigger').item.json.callback_query.message.message_id }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "=*Item {{ $('Update record').item.json.fields.currentIndex + 1 }} of {{ $('Update record').item.json.fields.totalItems }}:*\n   \n   Name: {{ $('Check Status').item.json.currentItem.ITEM }}\n   Cost: ${{ $('Check Status').item.json.currentItem.COST }}\n   Qty: {{ $('Check Status').item.json.currentItem.QTY }}\n   Category: {{ $('Check Status').item.json.currentItem.CATEGORY }}\n   Type: {{ $('Check Status').item.json.currentItem.TYPE }}\n   Description: {{ $('Check Status').item.json.currentItem.DESCRIPTION }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "\u2705",
+                    "additionalFields": {
+                      "callback_data": "=approve:{{ $('Process Session Data from Airtable').item.json.sessionId }}:{{ $('Process Session Data from Airtable').item.json.currentIndex }}"
+                    }
+                  },
+                  {
+                    "text": "\u270f\ufe0f",
+                    "additionalFields": {
+                      "callback_data": "=editItem:{{ $('Process Session Data from Airtable').item.json.sessionId }}:{{ $('Process Session Data from Airtable').item.json.currentIndex }}"
+                    }
+                  },
+                  {
+                    "text": "\u274c",
+                    "additionalFields": {
+                      "callback_data": "=cancel:{{ $('Process Session Data from Airtable').item.json.sessionId }}:{{ $('Process Session Data from Airtable').item.json.currentIndex }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2704,
+        2400
+      ],
+      "id": "5fb4efa1-da39-4130-a46d-3fc84cd77c6b",
+      "name": "Edit Current Message",
+      "webhookId": "f03ca957-d520-4be9-b861-398999be298d"
+    },
+    {
+      "parameters": {
+        "amount": 0.3
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2480,
+        2400
+      ],
+      "id": "d928087e-39e2-4a5a-8085-2e27d5e39170",
+      "name": "Wait",
+      "webhookId": "5be90f58-bcf2-494b-af36-4e645b4dbdda"
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Telegram Trigger').item.json.callback_query.id }}",
+        "additionalFields": {
+          "show_alert": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2032,
+        2016
+      ],
+      "id": "598a06d4-d796-4590-90b7-94eeca9596c0",
+      "name": "Answer Query for First Item after Edited",
+      "webhookId": "8ec5a4eb-996f-4866-a685-16448a5f79df"
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Telegram Trigger').item.json.callback_query.id }}",
+        "additionalFields": {
+          "show_alert": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2480,
+        2208
+      ],
+      "id": "3439da7f-ba7e-4b6c-979e-6cac213493d6",
+      "name": "Answer Last Query",
+      "webhookId": "8ec5a4eb-996f-4866-a685-16448a5f79df"
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Telegram Trigger').item.json.callback_query.id }}",
+        "additionalFields": {
+          "show_alert": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1360,
+        1824
+      ],
+      "id": "84837571-77c2-49f3-a5af-47a40040de71",
+      "name": "Answer Query for First Item",
+      "webhookId": "8ec5a4eb-996f-4866-a685-16448a5f79df"
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Telegram Trigger').item.json.callback_query.id }}",
+        "additionalFields": {
+          "show_alert": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2256,
+        2400
+      ],
+      "id": "f520e574-7e5d-4596-841f-feac9587a76c",
+      "name": "Answer Query for Next Item",
+      "webhookId": "8ec5a4eb-996f-4866-a685-16448a5f79df"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the AI Agent output\nconst aiOutput = $json.output || $json;\nlet items = [];\n\ntry {\n  if (typeof aiOutput === 'string') {\n    // Remove markdown code blocks if present\n    let cleanedOutput = aiOutput.trim();\n    cleanedOutput = cleanedOutput.replace(/^```(?:json)?\\s*/i, '');\n    cleanedOutput = cleanedOutput.replace(/\\s*```\\s*$/, '');\n    \n    const parsed = JSON.parse(cleanedOutput);\n    items = Array.isArray(parsed) ? parsed : [parsed];\n  } else if (Array.isArray(aiOutput)) {\n    items = aiOutput;\n  } else if (typeof aiOutput === 'object' && aiOutput !== null) {\n    items = [aiOutput];\n  }\n} catch (e) {\n  return [{\n    json: {\n      error: \"Failed to parse AI output\",\n      errorDetails: e.message\n    }\n  }];\n}\n\n// Handle empty array\nif (!Array.isArray(items) || items.length === 0) {\n  return [{\n    json: {\n      error: \"No items found in receipt\"\n    }\n  }];\n}\n\n// Tag each item with expenseType\nconst taggedItems = items.map(item => ({\n  ...item,\n  expenseType: (item.SHEET || 'COGS').toUpperCase() // Add expenseType to each item\n}));\n\n// Count COGS vs OPEX\nconst cogsCount = taggedItems.filter(item => item.expenseType === 'COGS').length;\nconst opexCount = taggedItems.filter(item => item.expenseType === 'OPEX').length;\n\nreturn [{\n  json: {\n    allItems: taggedItems,\n    totalItems: taggedItems.length,\n    totalCOGS: cogsCount,\n    totalOPEX: opexCount\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        1632
+      ],
+      "id": "1480ce50-bfa5-4c90-9d81-92667d70fe1f",
+      "name": "Separate and Tag Items"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.currentItem.expenseType }}",
+                    "rightValue": "OPEX",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "14acd20c-c581-4fd6-84b9-3172714ef51c"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "OPEX"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "fcb6ef81-e44b-481e-a23b-f3c960220984",
+                    "leftValue": "={{ $json.currentItem.expenseType }}",
+                    "rightValue": "COGS",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "COGS"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1136,
+        2304
+      ],
+      "id": "84e8c7f4-7cdf-4573-ac3f-6367644e3ed8",
+      "name": "Switch2"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "text": "=*Item {{ $('Filter New Item Details').item.json.currentIndex + 1}} of {{ $('Process Session Data from Airtable').item.json.totalItems }}:*\n   \n   Name: {{ $('Filter New Item Details').item.json.fields.ITEM }}\n   Cost: ${{ $('Filter New Item Details').item.json.fields['TOTAL COST'] }}\n   Qty: {{ $('Process Session Data from Airtable').item.json.currentItem.QTY }}\n   Category: {{ $('Filter New Item Details').item.json.fields.CATEGORY }}\n   Type: {{ $('Filter New Item Details').item.json.fields.TYPE }}\n   Description: {{ $('Filter New Item Details').item.json.fields.DESCRIPTION }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "\u2705",
+                    "additionalFields": {
+                      "callback_data": "=approve:{{ $('Process Session Data from Airtable').item.json.sessionId }}:{{ $('Process Session Data from Airtable').item.json.currentIndex }}"
+                    }
+                  },
+                  {
+                    "text": "\u270f\ufe0f",
+                    "additionalFields": {
+                      "callback_data": "=editItem:{{ $('Process Session Data from Airtable').item.json.sessionId }}:{{ $('Process Session Data from Airtable').item.json.currentIndex }}"
+                    }
+                  },
+                  {
+                    "text": "\u274c",
+                    "additionalFields": {
+                      "callback_data": "=cancel:{{ $('Process Session Data from Airtable').item.json.sessionId }}:{{ $('Process Session Data from Airtable').item.json.currentIndex }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1808,
+        2512
+      ],
+      "id": "76791be7-0bea-4ff4-97dd-93a205809a15",
+      "name": "Send Next Item After Edit Current Item",
+      "webhookId": "ff832d51-b2eb-42f0-a332-e69f0f653649"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1qUmdfKCCf5TtlHhKE-nV_EAh0SwHsjqOEIRrYeYw2QI",
+          "mode": "list",
+          "cachedResultName": "Income Statement",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1qUmdfKCCf5TtlHhKE-nV_EAh0SwHsjqOEIRrYeYw2QI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 203771135,
+          "mode": "list",
+          "cachedResultName": "OPEX (SG)",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1qUmdfKCCf5TtlHhKE-nV_EAh0SwHsjqOEIRrYeYw2QI/edit#gid=203771135"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "MTH": "={{ $json.MONTH }}",
+            "DATE": "={{ $json.DATE }}",
+            "CODE": "={{ $json.CODE }}",
+            "DESCRIPTION": "={{ $json.DESCRIPTION }}",
+            "CATEGORIES": "={{ $json.CATEGORIES }}",
+            "DETAILS": "={{ $json.DETAILS }}",
+            "By": "={{ $json.BY }}",
+            "Credit Card used": "={{ $json.CARD }}",
+            " TOTAL AMOUNT ": "={{ $json.AMOUNT }}",
+            "CLAIMED?": "={{ $json.CLAIMED }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "MTH",
+              "displayName": "MTH",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "DATE",
+              "displayName": "DATE",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CODE",
+              "displayName": "CODE",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "DESCRIPTION",
+              "displayName": "DESCRIPTION",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CATEGORIES",
+              "displayName": "CATEGORIES",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "DETAILS",
+              "displayName": "DETAILS",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": " TOTAL AMOUNT ",
+              "displayName": " TOTAL AMOUNT ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CLAIMED?",
+              "displayName": "CLAIMED?",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "By",
+              "displayName": "By",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Credit Card used",
+              "displayName": "Credit Card used",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "MPD",
+              "displayName": "MPD",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "BALANCE SHEET (FIXED COSTS)",
+              "displayName": "BALANCE SHEET (FIXED COSTS)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "babb74ca-953f-4566-a3c3-e0c25777099f",
+      "name": "Append Row in OPEX",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [
+        1360,
+        2224
+      ],
+      "typeVersion": 4.6,
+      "executeOnce": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "2.5F": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Separate and Tag Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Request Exceeeded Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Check Telegram's Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Airtable Session": {
+      "main": [
+        [
+          {
+            "node": "Create Expense in Airtable1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Callback and Load Session": {
+      "main": [
+        [
+          {
+            "node": "Search Expenses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Expense in Airtable1": {
+      "main": [
+        [
+          {
+            "node": "Approve Permanent Details?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Session Data from Airtable": {
+      "main": [
+        [
+          {
+            "node": "If First Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Session & Move to Next Item": {
+      "main": [
+        [
+          {
+            "node": "Check Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Status": {
+      "main": [
+        [
+          {
+            "node": "Search Current Session",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Search Current Session",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Process": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Delete All Records",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Help Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Expense Received Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Telegram's Action": {
+      "main": [
+        [
+          {
+            "node": "Check Process",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parse Callback and Load Session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send End Process Message": {
+      "main": [
+        [
+          {
+            "node": "Change Expense to Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approve Permanent Details?": {
+      "main": [
+        []
+      ]
+    },
+    "If First Item": {
+      "main": [
+        [
+          {
+            "node": "Send First Item",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Permanent Details",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Switch2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Item",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Termination",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send First Item": {
+      "main": [
+        [
+          {
+            "node": "Answer Query for First Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter New Permanent Details": {
+      "main": [
+        [
+          {
+            "node": "Update Permanent Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Permanent Details": {
+      "main": [
+        [
+          {
+            "node": "Send First Item After Edit Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Permanent Details": {
+      "main": [
+        [
+          {
+            "node": "Filter New Permanent Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Item": {
+      "main": [
+        [
+          {
+            "node": "Filter New Item Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter New Item Details": {
+      "main": [
+        [
+          {
+            "node": "Update AllItems",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Approved Item in COGS": {
+      "main": [
+        []
+      ]
+    },
+    "Format Final Message": {
+      "main": [
+        [
+          {
+            "node": "Answer Last Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Expenses": {
+      "main": [
+        [
+          {
+            "node": "Process Session Data from Airtable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List All Records": {
+      "main": [
+        [
+          {
+            "node": "Delete All Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Delete All Records": {
+      "main": [
+        [
+          {
+            "node": "List All Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Current Session": {
+      "main": [
+        [
+          {
+            "node": "Format Final Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Help Message": {
+      "main": [
+        []
+      ]
+    },
+    "Send Options Message": {
+      "main": [
+        []
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Send Options Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Current Message": {
+      "main": [
+        []
+      ]
+    },
+    "Send First Item After Edit Details": {
+      "main": [
+        [
+          {
+            "node": "Answer Query for First Item after Edited",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Edit Current Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update record": {
+      "main": [
+        [
+          {
+            "node": "Answer Query for Next Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Last Query": {
+      "main": [
+        [
+          {
+            "node": "Send End Process Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Query for Next Item": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separate and Tag Items": {
+      "main": [
+        [
+          {
+            "node": "Create Airtable Session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch2": {
+      "main": [
+        [
+          {
+            "node": "Append Row in OPEX",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append Approved Item in COGS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update AllItems": {
+      "main": [
+        [
+          {
+            "node": "Send Next Item After Edit Current Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "dca202a9-4a58-4b62-84a8-c2b5f93e8fe6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "28fb2438f43d83ed3d320010454ee9fff0ea746354f5119d3b2ffd97b3f9890f"
+  },
+  "id": "esbVO7hBsgeCKThl",
+  "tags": []
+}

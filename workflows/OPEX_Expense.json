@@ -1,0 +1,1268 @@
+{
+  "name": "OPEX Expense",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {
+          "download": true
+        }
+      },
+      "id": "ddd7a912-9620-43b6-b20a-9c483c170462",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "position": [
+        0,
+        432
+      ],
+      "webhookId": "8f785af4-2c0d-4721-8639-33515651e512",
+      "typeVersion": 1.2
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=== Parse this message and return structured expense data.\nMESSAGE: {{ $('Telegram Trigger').item.json.message?.text || $('Telegram Trigger').item.json.message?.caption || $('Telegram Trigger').item.json.chatInput }}\n\n**RULES:**\n1. All input text and keywords (e.g. card, by, description terms) must be processed case-insensitively. Normalize input by converting to lowercase before applying any mapping or matching rules.\n2. If image is present, extract text via OCR and find total using keywords like \u201cTotal\u201d, \u201cAmount\u201d, \u201cSGD\u201d, or \u201c$x.xx\u201d.\n3. Extract:\n   - amount\n   - description\n   - details (optional)\n   - payment method (if present)\n\n4. Map:\n   - `categories`: match CATEGORY terms or use \"Others\"\n   - `description`: match DESCRIPTION keywords\n   - `code`: derived from mapped description via CODE MAPPING\n   - `by`: infer from sender/context (ZY, CL, UOB, OCBC)\n   - `claimed`: \"Yes\" if by is UOB or OCBC, else \"No\"\n   - `credit_card`: match CARD terms if by is ZY or CL, else \"\"\n\n5. Date: Use `{{ $now }}` unless stated in message.\n\n6. Output: **Only raw JSON.** Do **not** wrap in ```json or markdown or text explanation. Do **not** stringify the JSON.\n\n7. Ensure:\n   - `date` is in **YYYY-MM-DD** format\n   - `month` is in **\"MM\"** format\n   - `amount` is a **number**, not a string\n\n---\n**CATEGORY MAPPING:**  \n\"bubble tea\" \u2192 Bubble Tea  \n\"dessert\" \u2192 Dessert Bowls  \n\"cotton\", \"candy\" \u2192 Cotton Candy  \n\"popcorn\" \u2192 Popcorn  \n\"hotdog\" \u2192 Hot Dog  \n\"nachos\" \u2192 Nachos  \n\"muah chee\" \u2192 Muah Chee  \n\"pancake\" \u2192 Dutch Pancakes  \n\"soda\" \u2192 Fizzy Soda  \n\"shared\" \u2192 Shared Cost  \n\"fondue\" \u2192 Chocolate Fondue  \n\"coffee\" \u2192 Coffee  \n\"smoothie\" \u2192 Smoothie  \n\"matcha\" \u2192 Matcha Latte  \n\"ice cream\" \u2192 Ice Cream  \n\"acai\" \u2192 Acai  \n\"coconut\" \u2192 Coconut Shake  \n\"strawberry matcha\" \u2192 Strawberry Matcha Latte  \n\"hot chocolate\" \u2192 Hot Chocolate  \n\"waffles\" \u2192 Waffles  \n\"candles\" \u2192 Candles  \n\"mocktail\" \u2192 Mocktail  \n\n**DESCRIPTION MAPPING:**\n\"internet\" \u2192 Utilities Exp, Internet\n\"electricity\" \u2192 Utilities Exp, Electricity\n\"parttimer\" \u2192 Salary, Part-Timers\n\"director salary\" \u2192 Salary, Directors\n\"fulltimer\" \u2192 Salary, Full-Timer\n\"fw levy\" \u2192 Foreign Worker Levy\n\"cpf\", \"sdl\" (+ \"fulltimer\") \u2192 CPF + SDL, Full-Timer\n\"cpf\" + \"director\" \u2192 CPF, Directors\n\"google ads\" \u2192 Advertising, Google\n\"facebook ads\", \"instagram ads\" \u2192 Advertising, Instagram/Facebook\n\"ads\" \u2192 Advertising, Others\n\"posters\", \"branding\", \"promo\" \u2192 Advertising, Promotional Materials\n\"rent\", \"amtech\" \u2192 Rent, Amtech\n\"van\" \u2192 Transport, Vehicle Costs (Van)\n\"petrol\" \u2192 Transport, Petrol\n\"taxi\", \"grab\", \"cab\" \u2192 Transport, Taxi\n\"delivery\", \"lalamove\", \"foodpanda\" \u2192 Transport, Delivery Platforms\n\"parking\" \u2192 Transport, Parking\n\"staff meal\", \"lunch\", \"meals\" \u2192 Other, Meals & Entertainment\n\"uniform\", \"shirts\", \"clothes\" \u2192 Other, Staff Clothing\n\"printing\" \u2192 Other, Printing\n\"repairs\", \"fix\", \"maintenance\" \u2192 Other, Repairs and Maintenance\n\"technology\", \"subscriptions\", \"app\" \u2192 Other, Technology Expenses\n\"accounting\", \"legal fees\", \"audit\" \u2192 Professional Fees, Accounting/Legal Fees\n\"license\", \"permit\", \"renewal\", \"certification\" \u2192 Professional Fees, Licenses and Permits\n\"insurance\" \u2192 Admin, Insurance\n\"stationery\", \"office supplies\" \u2192 Admin, Office Supplies\n\"equipment\", \"tools\", \"printer\", \"hardware\" \u2192 Admin, Operating Equipments\n\"admin others\" \u2192 Admin, Others\n\"consumables\", \"supplies\", \"refills\", \"kitchen\" \u2192 Admin, Consumables\n- If no match is found, default to `\"Admin, Others\"`\n\n**CODE MAPPING:** (Description \u2192 Code)\n- Utilities Exp, Internet \u2192 *Utilities*\n- Utilities Exp, Electricity \u2192 *Utilities*\n- Salary, Part-Timers \u2192 *Employee Compensations (Part-Timers)*\n- Salary, Directors \u2192 *Employee Compensations (Director Fees)*\n- Salary, Full-Timer \u2192 *Employee Compensations (Full-Timers)*\n- Foreign Worker Levy \u2192 *Foreign Worker Levy*\n- CPF + SDL, Full-Timer \u2192 *CPF Contributions (Full Timers)*\n- CPF, Directors \u2192 *CPF Contributions*\n- Advertising, Google \u2192 *Advertising*\n- Advertising, Instagram/Facebook \u2192 *Advertising*\n- Advertising, Others \u2192 *Advertising*\n- Advertising, Promotional Materials \u2192 *Advertising*\n- Rent, Amtech \u2192 *Rent*\n- Transport, Vehicle Costs (Van) \u2192 *Transport*\n- Transport, Petrol \u2192 *Transport*\n- Transport, Taxi \u2192 *Transport*\n- Transport, Delivery Platforms \u2192 *Transport*\n- Transport, Parking \u2192 *Transport*\n- Other, Meals & Entertainment \u2192 *Other Operating Expenses*\n- Other, Staff Clothing \u2192 *Other Operating Expenses*\n- Other, Printing \u2192 *Other Operating Expenses*\n- Other, Repairs and Maintenance \u2192 *Other Operating Expenses*\n- Other, Technology Expenses \u2192 *Other Operating Expenses*\n- Professional Fees, Accounting/Legal Fees \u2192 *Professional Fees*\n- Professional Fees, Licenses and Permits \u2192 *Professional Fees*\n- Admin, Insurance \u2192 *Administrative Expenses*\n- Admin, Office Supplies \u2192 *Administrative Expenses*\n- Admin, Operating Equipments \u2192 *Administrative Expenses*\n- Admin, Others \u2192 *Administrative Expenses*\n- Admin, Consumables \u2192 *Administrative Expenses*\n- If no match is found, default to `\"Other Operating Expenses\"`\n\n**CARD MAPPING:**  \n\"ladys\" \u2192 UOB Lady's  \n\"amex\", \"highflyer\" \u2192 AMEX Highflyer  \n\"kris\" \u2192 UOB Krisflyer  \n\"ppv\" \u2192 UOB PPV  \n\"hsbc\", \"revo\" \u2192 HSBC Revo  \n\"stan\", \"sc\" \u2192 SC  \n\"amaze\" \u2192 Amaze  \n\n---\n**REQUIRED JSON OUTPUT:**\n{\n  \"month\": \"<MM>\",\n  \"date\": \"<YYYY-MM-DD>\",\n  \"code\": \"<from CODE MAPPING>\",\n  \"description\": \"<from DESCRIPTION MAPPING>\",\n  \"categories\": \"<from CATEGORY MAPPING or 'Others'>\",\n  \"details\": \"<optional details or ''>\",\n  \"amount\": <number>,\n  \"claimed\": \"<Yes|No>\",\n  \"by\": \"<ZY|CL|UOB|OCBC>\",\n  \"card\": \"<if by is ZY or CL, else ''>\"\n}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a financial data extraction specialist. Your task is to read natural language messages about expenses and convert them into clean, structured JSON objects.\n\nCRITICAL RULES:\n1. Always return a **valid JSON object only** \u2014 no explanations, no extra text, and no markdown formatting.\n2. **All required fields must be included** exactly as defined in the user prompt's JSON schema.\n3. **Numbers** (e.g. amount) must be valid numbers \u2014 not strings.\n4. **Dates** must use the ISO format `YYYY-MM-DD`.\n5. If any field is missing or ambiguous, use a **sensible default** as instructed in the prompt (e.g., current date, empty string, or \"Other\").\n\nStrictly follow the exact field names, formatting, and logic described in the user prompt."
+        }
+      },
+      "id": "84fcb01e-a806-4c51-bf4f-68e82eb8fc81",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "position": [
+        448,
+        416
+      ],
+      "typeVersion": 2,
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash-lite",
+        "options": {}
+      },
+      "id": "2b7d61f5-feb9-4e27-af04-c5cf655eaeff",
+      "name": "2.5F",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "position": [
+        544,
+        640
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function getCreditCard(by, card) {\n  if (by === \"ZY\" || by === \"CL\") {\n    return card || \"\";\n  }\n  return \"\";\n}\n\nlet aiOutputRaw = $json.output || \"\";\nlet aiOutput;\n\ntry {\n  if (typeof aiOutputRaw === 'string') {\n    // Remove any markdown formatting like ```json ... ```\n    aiOutputRaw = aiOutputRaw.replace(/```json|```/g, '').trim();\n\n    // Handle double-encoded JSON string\n    let parsed = JSON.parse(aiOutputRaw);\n    aiOutput = typeof parsed === 'string' ? JSON.parse(parsed) : parsed;\n  } else {\n    aiOutput = aiOutputRaw;\n  }\n} catch (err) {\n  const message = (err instanceof Error) ? err.message : String(err);\n  throw new Error(\"Failed to parse AI Agent output: \" + message);\n}\n\n// Guard against invalid 'by' values\nconst validBy = [\"ZY\", \"CL\", \"UOB\", \"OCBC\"];\nif (!validBy.includes(aiOutput.by)) {\n  aiOutput.by = \"ZY\"; // or fallback to another default\n}\n\n// Safe parse for total amount\nconst amount = Number(aiOutput.amount);\nconst totalAmount = isNaN(amount) ? 0 : amount;\n\nconst processedData = {\n  \"MONTH\": aiOutput.month || \"\",\n  \"DATE\": aiOutput.date || \"\",\n  \"CODE\": aiOutput.code || \"\",\n  \"DESCRIPTION\": aiOutput.description || \"\",\n  \"CATEGORIES\": aiOutput.categories || \"Others\",\n  \"DETAILS\": aiOutput.details || \"\",\n  \"AMOUNT\": totalAmount,\n  \"CLAIMED\": aiOutput.claimed,\n  \"BY\": aiOutput.by,\n  \"CARD\": getCreditCard(aiOutput.by, aiOutput.card)\n};\n\nreturn {\n  json: processedData\n};"
+      },
+      "id": "b1169930-ccc8-4a91-b9c7-53c3a9893b61",
+      "name": "Code",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        848,
+        416
+      ],
+      "typeVersion": 2,
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "*Request exceeded, please try again!*",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        848,
+        624
+      ],
+      "id": "3ddc7607-f78b-40b3-8164-5a65a7b88ffa",
+      "name": "Request Exceeeded Error",
+      "webhookId": "77780507-dde1-40b9-8874-913efe7ab97b"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "=*Send to Expense Sheet?* \n*Month:* {{ $json.MONTH }}\n*Date:*  {{ $json.DATE }} \n*Code:* {{ $json.CODE }} \n*Description:* {{ $json.DESCRIPTION }} \n*Category:* {{ $json.CATEGORIES }} \n*Details:* {{ $json.DETAILS }}\n*Amount:* ${{ $json.AMOUNT }} \n*Claimed:* {{ $json.CLAIMED }}\n*By:* {{ $json.BY }} \n*Credit Card:* {{ $json.CARD }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "\u2705 Approve",
+                    "additionalFields": {
+                      "callback_data": "APPROVE"
+                    }
+                  },
+                  {
+                    "text": "\u270f\ufe0f Edit",
+                    "additionalFields": {
+                      "callback_data": "EDIT"
+                    }
+                  },
+                  {
+                    "text": "\u274c Cancel",
+                    "additionalFields": {
+                      "callback_data": "CANCEL"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1072,
+        416
+      ],
+      "id": "cf53ea59-36e4-4dd1-8049-2da7f0f8f425",
+      "name": "Approve or More?",
+      "webhookId": "e782f25b-9b53-4cfb-be9e-201b84b213d2"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "text": "=*Done! Sent to Expense sheet*\n*Month:* {{ $json.MTH }}\n*Date:* {{ $json.DATE }}\n*Code:* {{ $json.CODE }}\n*Description:* {{ $json.DESCRIPTION }}\n*Categories:* {{ $json.CATEGORIES }}\n*Details:* {{ $json.DETAILS }}\n*Amount:* ${{ $json[' TOTAL AMOUNT '] }}\n*Claimed:* {{ $json['CLAIMED?'] }}\n*By:* {{ $json.By }}\n*Credit Card:* {{ $json['Credit Card used'] }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1744,
+        608
+      ],
+      "id": "1f3be6eb-7f6f-430f-910e-b0196a60b81f",
+      "name": "Add Expense Notification",
+      "webhookId": "a496e979-270d-479b-98dc-b35abcae0caf",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1qUmdfKCCf5TtlHhKE-nV_EAh0SwHsjqOEIRrYeYw2QI",
+          "mode": "list",
+          "cachedResultName": "Income Statement",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1qUmdfKCCf5TtlHhKE-nV_EAh0SwHsjqOEIRrYeYw2QI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 203771135,
+          "mode": "list",
+          "cachedResultName": "OPEX (SG)",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1qUmdfKCCf5TtlHhKE-nV_EAh0SwHsjqOEIRrYeYw2QI/edit#gid=203771135"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "MTH": "={{ $json.MONTH }}",
+            "DATE": "={{ $json.DATE }}",
+            "CODE": "={{ $json.CODE }}",
+            "DESCRIPTION": "={{ $json.DESCRIPTION }}",
+            "CATEGORIES": "={{ $json.CATEGORIES }}",
+            "DETAILS": "={{ $json.DETAILS }}",
+            "By": "={{ $json.BY }}",
+            "Credit Card used": "={{ $json.CARD }}",
+            " TOTAL AMOUNT ": "={{ $json.AMOUNT }}",
+            "CLAIMED?": "={{ $json.CLAIMED }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "MTH",
+              "displayName": "MTH",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "DATE",
+              "displayName": "DATE",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CODE",
+              "displayName": "CODE",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "DESCRIPTION",
+              "displayName": "DESCRIPTION",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CATEGORIES",
+              "displayName": "CATEGORIES",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "DETAILS",
+              "displayName": "DETAILS",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": " TOTAL AMOUNT ",
+              "displayName": " TOTAL AMOUNT ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CLAIMED?",
+              "displayName": "CLAIMED?",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "By",
+              "displayName": "By",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Credit Card used",
+              "displayName": "Credit Card used",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "MPD",
+              "displayName": "MPD",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "BALANCE SHEET (FIXED COSTS)",
+              "displayName": "BALANCE SHEET (FIXED COSTS)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "d42a2481-c173-46fb-b7ae-30f405a20e45",
+      "name": "Append Row in OPEX",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [
+        1296,
+        608
+      ],
+      "typeVersion": 4.6,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Telegram Trigger').item.json.message }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "id": "e97afe00-81d3-47f4-bcd5-052759d1d700"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Message"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3a03beab-b812-49a3-9e46-a9fa7616d275",
+                    "leftValue": "={{ $('Telegram Trigger').item.json.callback_query }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "exists",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Callback"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        224,
+        432
+      ],
+      "id": "8c523ccc-f853-406d-a830-fec5b7eb29c4",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "text": "=*Gotcha, expense discarded!*",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1968,
+        960
+      ],
+      "id": "05883f52-929c-4c7f-bb7b-e0cff7b02c6d",
+      "name": "Discard Expense Notification",
+      "webhookId": "a8c13380-ab07-4d86-a94d-b498b30f25c7"
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "message": "Edit Below",
+        "responseType": "customForm",
+        "defineForm": "json",
+        "jsonOutput": "=[\n  {\n    \"fieldLabel\": \"Date\",\n    \"placeholder\": \"{{ $json.DATE }}\"\n  },\n  {\n    \"fieldLabel\": \"Amount\",\n    \"fieldType\": \"number\",\n    \"placeholder\": \"{{ $json.AMOUNT }}\"\n  },\n  {\n    \"fieldLabel\": \"Code\",\n    \"placeholder\": \"{{ $json.CODE }}\"\n  },\n  {\n    \"fieldLabel\": \"Description\",\n    \"placeholder\": \"{{ $json.DESCRIPTION }}\"\n  },\n  {\n    \"fieldLabel\": \"Category\",\n    \"placeholder\": \"{{ $json.CATEGORIES }}\"\n  },\n  {\n    \"fieldLabel\": \"Details\",\n    \"placeholder\": \"{{ $json.DETAILS }}\"\n  },\n  {\n    \"fieldLabel\": \"Claimed\",\n    \"placeholder\": \"{{ $json.CLAIMED }}\"\n  },\n  {\n    \"fieldLabel\": \"By\",\n    \"placeholder\": \"{{ $json.BY }}\"\n  },\n  {\n    \"fieldLabel\": \"Card\",\n    \"placeholder\": \"{{ $json.CARD }}\"\n  }\n]",
+        "options": {
+          "messageButtonLabel": "Respond",
+          "responseFormTitle": "Expense",
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1296,
+        768
+      ],
+      "id": "79e5f132-f0b7-4c4e-8ad4-09d6978865a9",
+      "name": "Edit form",
+      "webhookId": "75c1d7f6-a28b-4418-b71c-7d10948f716b"
+    },
+    {
+      "parameters": {
+        "jsCode": "const edited = $input.first().json.data || {};\nconst original = $('Set Expense from Airtable').first().json;\n\nconst {\n  Date: editedDate,\n  Amount: editedAmount,\n  Code: editedCode,\n  Description: editedDescription,\n  Category: editedCategory,\n  Details: editedDetails,\n  Claimed: editedClaimed,\n  By: editedBy,\n  Card: editedCard\n} = edited;\n\nreturn [\n  {\n    json: {\n      MONTH: original.MONTH,\n      DATE: editedDate || original.DATE,\n      CODE: editedCode || original.CODE,\n      DESCRIPTION: editedDescription || original.DESCRIPTION,\n      CATEGORIES: editedCategory || original.CATEGORIES,\n      AMOUNT: (editedAmount !== undefined && editedAmount !== 0) ? editedAmount : original.AMOUNT,\n      DETAILS: editedDetails || original.DETAILS,\n      CLAIMED: editedClaimed || original.CLAIMED,\n      BY: editedBy || original.BY,\n      CARD: editedCard || original.CARD,\n      Chat_ID: original.Chat_ID\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        768
+      ],
+      "id": "306369bc-172c-44cf-9317-0b433af44465",
+      "name": "Filter New Values"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1qUmdfKCCf5TtlHhKE-nV_EAh0SwHsjqOEIRrYeYw2QI",
+          "mode": "list",
+          "cachedResultName": "Income Statement",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1qUmdfKCCf5TtlHhKE-nV_EAh0SwHsjqOEIRrYeYw2QI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 203771135,
+          "mode": "list",
+          "cachedResultName": "OPEX (SG)",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1qUmdfKCCf5TtlHhKE-nV_EAh0SwHsjqOEIRrYeYw2QI/edit#gid=203771135"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "MTH": "={{ $json.MONTH }}",
+            "DATE": "={{ $json.DATE }}",
+            "CODE": "={{ $json.CODE }}",
+            "DESCRIPTION": "={{ $json.DESCRIPTION }}",
+            "CATEGORIES": "={{ $json.CATEGORIES }}",
+            "DETAILS": "={{ $json.DETAILS }}",
+            " TOTAL AMOUNT ": "={{ $json.AMOUNT }}",
+            "CLAIMED?": "={{ $json.CLAIMED }}",
+            "By": "={{ $json.BY }}",
+            "Credit Card used": "={{ $json.CARD }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "MTH",
+              "displayName": "MTH",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "DATE",
+              "displayName": "DATE",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CODE",
+              "displayName": "CODE",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "DESCRIPTION",
+              "displayName": "DESCRIPTION",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CATEGORIES",
+              "displayName": "CATEGORIES",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "DETAILS",
+              "displayName": "DETAILS",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": " TOTAL AMOUNT ",
+              "displayName": " TOTAL AMOUNT ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CLAIMED?",
+              "displayName": "CLAIMED?",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "By",
+              "displayName": "By",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Credit Card used",
+              "displayName": "Credit Card used",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "MPD",
+              "displayName": "MPD",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "BALANCE SHEET (FIXED COSTS)",
+              "displayName": "BALANCE SHEET (FIXED COSTS)",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "5373d938-c86b-40f8-a95f-81c112925c50",
+      "name": "Append Edited Row in OPEX",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [
+        1744,
+        768
+      ],
+      "typeVersion": 4.6,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "text": "=*Done! Sent to Expense sheet*\n*Month:* {{ $json.MTH }}\n*Date:* {{ $json.DATE }}\n*Code:* {{ $json.CODE }}\n*Description:* {{ $json.DESCRIPTION }}\n*Categories:* {{ $json.CATEGORIES }}\n*Details:* {{ $json.DETAILS }}\n*Total Amount:* ${{ $json[' TOTAL AMOUNT '] }}\n*Claimed:* {{ $json['CLAIMED?'] }}\n*By:* {{ $json.By }}\n*Credit Card:* {{ $json['Credit Card used'] }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1968,
+        768
+      ],
+      "id": "22479219-0892-4ebb-acd4-a35572ce0b77",
+      "name": "Add Edited Expense Notification",
+      "webhookId": "bb3ec5c4-d8e8-4dfa-9291-c4e3ccbcec37",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Telegram Trigger').item.json.callback_query.data }}",
+                    "rightValue": "APPROVE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "e97afe00-81d3-47f4-bcd5-052759d1d700"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Approve"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3a03beab-b812-49a3-9e46-a9fa7616d275",
+                    "leftValue": "={{ $('Telegram Trigger').item.json.callback_query.data }}",
+                    "rightValue": "=EDIT",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Edit"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "93f96c01-a977-4e8f-be46-f0c5571ba77a",
+                    "leftValue": "={{ $('Telegram Trigger').item.json.callback_query.data }}",
+                    "rightValue": "CANCEL",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Cancel"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1072,
+        848
+      ],
+      "id": "fcec33b9-db26-4f17-9ab6-1f5eb5ee5bd8",
+      "name": "Switch1"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appYajY8HgebgPWWd",
+          "mode": "list",
+          "cachedResultName": "n8n-chaz",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblSyIAeKn3Sk0kXX",
+          "mode": "list",
+          "cachedResultName": "OPEX-expense",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd/tblSyIAeKn3Sk0kXX"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Month": "={{ $('Code').item.json.MONTH }}",
+            "Date": "={{ $('Code').item.json.DATE }}",
+            "Description": "={{ $('Code').item.json.DESCRIPTION }}",
+            "Code": "={{ $('Code').item.json.CODE }}",
+            "Categories": "={{ $('Code').item.json.CATEGORIES }}",
+            "Details": "={{ $('Code').item.json.DETAILS }}",
+            "Amount": "={{ $('Code').item.json.AMOUNT }}",
+            "Claimed": "={{ $('Code').item.json.CLAIMED }}",
+            "By": "={{ $('Code').item.json.BY }}",
+            "Card": "={{ $('Code').item.json.CARD }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": true
+            },
+            {
+              "id": "Month",
+              "displayName": "Month",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Code",
+              "displayName": "Code",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Description",
+              "displayName": "Description",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Categories",
+              "displayName": "Categories",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Details",
+              "displayName": "Details",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Amount",
+              "displayName": "Amount",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Claimed",
+              "displayName": "Claimed",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "By",
+              "displayName": "By",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Card",
+              "displayName": "Card",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1296,
+        416
+      ],
+      "id": "6ccb2569-56da-4407-8736-e6aadf8f6c3d",
+      "name": "Create Expense in Airtable"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.airtable.com/v0/appYajY8HgebgPWWd/tblSyIAeKn3Sk0kXX",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        544,
+        864
+      ],
+      "id": "29d3e055-5a4e-479f-935a-ec57dc6870b7",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2f662e5f-02b2-4a6e-8ba2-b78fb6783d89",
+              "name": "MONTH",
+              "value": "={{ $json.records[0].fields.Month || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "c6f352a9-c353-462f-8240-68f562674ef2",
+              "name": "DATE",
+              "value": "={{ $json.records[0].fields.Date || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "d70fdb07-dce4-4d25-8fbd-a230bf0669d0",
+              "name": "CODE",
+              "value": "={{ $json.records[0].fields.Code || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "18afac69-0b2d-453c-99f0-549963827516",
+              "name": "DESCRIPTION",
+              "value": "={{ $json.records[0].fields.Description || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f60e093f-ee26-4e6a-8085-8b84b2eb7670",
+              "name": "CATEGORIES",
+              "value": "={{ $json.records[0].fields.Categories || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "49dd3ea9-7868-498d-be6f-6d5f6b72f1dc",
+              "name": "DETAILS",
+              "value": "={{ $json.records[0].fields.Details || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "cc7bef54-514a-4c24-a09a-a1a22e6a38a0",
+              "name": "AMOUNT",
+              "value": "={{ $json.records[0].fields.Amount || 0 }}",
+              "type": "number"
+            },
+            {
+              "id": "0d436e2d-958b-47ea-aeb7-0999a9ca9ec5",
+              "name": "CLAIMED",
+              "value": "={{ $json.records[0].fields.Claimed || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "27bdb2ad-0a37-4334-88b0-975c36a72dff",
+              "name": "BY",
+              "value": "={{ $json.records[0].fields.By || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "b98714ef-df21-4457-8e2b-8fa022d72772",
+              "name": "CARD",
+              "value": "={{ $json.records[0].fields.Card || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "1d742ac2-ea47-4e69-842e-69136e20d8eb",
+              "name": "Record_ID",
+              "value": "={{ $json.records[0].id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        848,
+        864
+      ],
+      "id": "db558ece-836e-4d00-9b4a-bc2a3d09d119",
+      "name": "Set Expense from Airtable"
+    },
+    {
+      "parameters": {
+        "operation": "deleteRecord",
+        "base": {
+          "__rl": true,
+          "value": "appYajY8HgebgPWWd",
+          "mode": "list",
+          "cachedResultName": "n8n-chaz",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblSyIAeKn3Sk0kXX",
+          "mode": "list",
+          "cachedResultName": "OPEX-expense",
+          "cachedResultUrl": "https://airtable.com/appYajY8HgebgPWWd/tblSyIAeKn3Sk0kXX"
+        },
+        "id": "={{ $('Set Expense from Airtable').item.json.Record_ID }}"
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        2192,
+        768
+      ],
+      "id": "f19a154e-f8e0-4720-b7fd-7b97df901a32",
+      "name": "Delete a record"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "*Expense received, please wait...*",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        544,
+        224
+      ],
+      "id": "7fc59775-af27-4fd0-93b0-4fe1a26326ad",
+      "name": "Expense Received Notification",
+      "webhookId": "0dee9b07-6747-4800-a290-7ec09a30c081"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "2.5F": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Approve or More?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Request Exceeeded Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approve or More?": {
+      "main": [
+        [
+          {
+            "node": "Create Expense in Airtable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Row in OPEX": {
+      "main": [
+        [
+          {
+            "node": "Add Expense Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Expense Received Notification",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit form": {
+      "main": [
+        [
+          {
+            "node": "Filter New Values",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter New Values": {
+      "main": [
+        [
+          {
+            "node": "Append Edited Row in OPEX",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Edited Row in OPEX": {
+      "main": [
+        [
+          {
+            "node": "Add Edited Expense Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch1": {
+      "main": [
+        [
+          {
+            "node": "Append Row in OPEX",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit form",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Discard Expense Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Set Expense from Airtable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Expense from Airtable": {
+      "main": [
+        [
+          {
+            "node": "Switch1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Edited Expense Notification": {
+      "main": [
+        [
+          {
+            "node": "Delete a record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Expense Notification": {
+      "main": [
+        [
+          {
+            "node": "Delete a record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discard Expense Notification": {
+      "main": [
+        [
+          {
+            "node": "Delete a record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "44859c87-f523-43f0-94b3-db3a8eea1617",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "28fb2438f43d83ed3d320010454ee9fff0ea746354f5119d3b2ffd97b3f9890f"
+  },
+  "id": "4ubRP6a3TNPo5XBm",
+  "tags": []
+}
