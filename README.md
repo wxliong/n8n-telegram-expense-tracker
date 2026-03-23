@@ -101,7 +101,7 @@ Telegram ← Send summary to user
 
 ---
 
-## 📁 Repository Structure
+## Repository Structure
 
 ```
 .
